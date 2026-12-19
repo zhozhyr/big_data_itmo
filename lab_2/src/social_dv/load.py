@@ -17,10 +17,12 @@ TASKS = (
 
 
 def now_utc():
+    """Возвращает текущее время UTC для записи в Vertica."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def start_run(settings=None):
+    """Регистрирует начало общего запуска загрузки и возвращает его ID."""
     settings = settings or Settings()
     run_id = str(uuid.uuid4())
     with connect(settings) as connection:
@@ -34,6 +36,7 @@ def start_run(settings=None):
 
 
 def finish_run(run_id, status, rows_loaded=None, error_message=None, settings=None):
+    """Сохраняет итоговый статус общего запуска загрузки."""
     settings = settings or Settings()
     with connect(settings) as connection:
         connection.cursor().execute(
@@ -45,6 +48,7 @@ def finish_run(run_id, status, rows_loaded=None, error_message=None, settings=No
 
 
 def _record_task_start(run_id, task_id, settings):
+    """Регистрирует начало выполнения отдельной задачи."""
     task_run_id = str(uuid.uuid4())
     with connect(settings) as connection:
         connection.cursor().execute(
@@ -58,6 +62,7 @@ def _record_task_start(run_id, task_id, settings):
 
 
 def _record_task_finish(task_run_id, status, rows_loaded, error_message, settings):
+    """Сохраняет результат выполнения отдельной задачи."""
     with connect(settings) as connection:
         connection.cursor().execute(
             "UPDATE control.etl_task_runs SET finished_at=%s, status=%s, "
@@ -68,6 +73,7 @@ def _record_task_finish(task_run_id, status, rows_loaded, error_message, setting
 
 
 def execute_step(run_id, task_id, function, settings=None):
+    """Выполняет этап загрузки и записывает его успех или ошибку."""
     settings = settings or Settings()
     task_run_id = _record_task_start(run_id, task_id, settings)
     try:
@@ -82,6 +88,7 @@ def execute_step(run_id, task_id, function, settings=None):
 
 
 def validate_schedule(settings=None):
+    """Проверяет CRON и регистрирует обязательные задачи DAG."""
     settings = settings or Settings()
     schedule_is_valid = croniter.is_valid(settings.schedule)
     checked_at = now_utc()
@@ -115,21 +122,24 @@ def validate_schedule(settings=None):
 
 
 def _read_csv(name):
+    """Читает CSV-файл из каталога исходных данных."""
     with (ROOT / "data" / name).open(encoding="utf-8-sig", newline="") as source:
         return list(csv.DictReader(source))
 
 
 def _timestamp(value):
-    # Vertica TIMESTAMP stores microseconds; Python safely truncates CSV nanoseconds.
+    """Преобразует строковое значение в дату и время."""
     return datetime.fromisoformat(value)
 
 
 def _insert_rows(cursor, statement, rows):
+    """Последовательно вставляет подготовленные строки в таблицу."""
     for row in rows:
         cursor.execute(statement, row)
 
 
 def load_staging(settings=None):
+    """Загружает текущий снимок CSV-файлов в staging-таблицы."""
     settings = settings or Settings()
     loaded_at = now_utc()
     source = settings.source_system
@@ -201,6 +211,7 @@ def load_staging(settings=None):
 
 
 def load_data_vault(settings=None):
+    """Переносит данные из staging в таблицы Data Vault."""
     settings = settings or Settings()
     with connect(settings) as connection:
         execute_script(
@@ -216,18 +227,3 @@ def load_data_vault(settings=None):
         total_hubs = cursor.fetchone()[0]
         connection.commit()
     return total_hubs
-
-
-def run_pipeline(settings=None):
-    settings = settings or Settings()
-    run_id = start_run(settings)
-    total = 0
-    total += execute_step(run_id, "validate_schedule", validate_schedule, settings)
-    total += execute_step(run_id, "load_staging", load_staging, settings)
-    total += execute_step(run_id, "load_data_vault", load_data_vault, settings)
-    finish_run(run_id, "success", rows_loaded=total, settings=settings)
-    print(f"Data Vault refresh succeeded: run_id={run_id}, processed_rows={total}")
-
-
-if __name__ == "__main__":
-    run_pipeline()

@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 COMPOSE ?= docker compose
 
-.PHONY: build up init load run check query ps logs stop down clean
+.PHONY: build up init run check query ps logs stop down clean
 
 build:
 	$(COMPOSE) build airflow
@@ -13,14 +13,11 @@ up:
 init:
 	$(COMPOSE) run --rm init
 
-load:
-	$(COMPOSE) run --rm load
-
-run: up init load
+run: up init
 
 check: build
 	$(COMPOSE) config --quiet
-	$(COMPOSE) run --rm --no-deps --entrypoint ruff load check src dags
+	$(COMPOSE) run --rm --no-deps --entrypoint ruff airflow check src dags
 
 query:
 	$(COMPOSE) exec vertica /opt/vertica/bin/vsql -U $${VERTICA_USER:-dbadmin} -d $${VERTICA_DATABASE:-docker} -c "SELECT * FROM cdm.dm_group_summary ORDER BY group_id;"

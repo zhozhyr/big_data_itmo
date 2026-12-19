@@ -42,11 +42,6 @@ services:
     profiles: [tools]
     command: [python, -m, social_dv.init_db]
 
-  load:
-    <<: *app
-    profiles: [tools]
-    command: [python, -m, social_dv.load]
-
   airflow:
     <<: *app
     build: .

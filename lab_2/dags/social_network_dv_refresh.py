@@ -29,26 +29,28 @@ def social_network_dv_refresh():
         return start_run(Settings())
 
     @task(task_id="validate_schedule", do_xcom_push=False)
-    def validate(run_id):
-        execute_step(run_id, "validate_schedule", validate_schedule, Settings())
+    def validate(pipeline_run_id):
+        execute_step(
+            pipeline_run_id, "validate_schedule", validate_schedule, Settings()
+        )
 
     @task(task_id="load_staging", do_xcom_push=False)
-    def stage(run_id):
-        execute_step(run_id, "load_staging", load_staging, Settings())
+    def stage(pipeline_run_id):
+        execute_step(pipeline_run_id, "load_staging", load_staging, Settings())
 
     @task(task_id="load_data_vault", do_xcom_push=False)
-    def vault(run_id):
-        execute_step(run_id, "load_data_vault", load_data_vault, Settings())
+    def vault(pipeline_run_id):
+        execute_step(pipeline_run_id, "load_data_vault", load_data_vault, Settings())
 
     @task(task_id="finish_run", do_xcom_push=False)
-    def finish(run_id):
-        finish_run(run_id, "success", settings=Settings())
+    def finish(pipeline_run_id):
+        finish_run(pipeline_run_id, "success", settings=Settings())
 
-    run_id = begin()
-    checked = validate(run_id)
-    staged = stage(run_id)
-    loaded = vault(run_id)
-    done = finish(run_id)
+    pipeline_run_id = begin()
+    checked = validate(pipeline_run_id)
+    staged = stage(pipeline_run_id)
+    loaded = vault(pipeline_run_id)
+    done = finish(pipeline_run_id)
     checked >> staged >> loaded >> done
 
 
